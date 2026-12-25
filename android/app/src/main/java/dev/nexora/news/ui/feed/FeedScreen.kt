@@ -1,0 +1,598 @@
+package dev.nexora.news.ui.feed
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import dev.nexora.news.data.model.Article
+import dev.nexora.news.data.model.Category
+import dev.nexora.news.ui.theme.Accent
+import dev.nexora.news.ui.theme.Ink
+import dev.nexora.news.ui.theme.InkSoft
+import dev.nexora.news.ui.theme.Line
+import dev.nexora.news.ui.theme.Muted
+import dev.nexora.news.ui.theme.Paper
+import dev.nexora.news.ui.theme.PaperWhite
+import dev.nexora.news.ui.theme.NexoraTypography
+import dev.nexora.news.util.TimeFormat
+
+private val TOPIC_TITLES = mapOf(
+    "top" to "Latest dispatches",
+    "world" to "World",
+    "tech" to "Technology",
+    "science" to "Science",
+    "business" to "Business",
+    "culture" to "Culture",
+)
+
+@Composable
+fun FeedScreen(onOpenArticle: (String) -> Unit, viewModel: FeedViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var searchOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Paper)
+            .systemBarsPadding(),
+    ) {
+        Masthead(
+            searchOpen = searchOpen,
+            onSearchToggle = { searchOpen = !searchOpen },
+            onRefresh = { viewModel.refresh() },
+            dateline = remember { android.text.format.DateFormat.format("EEEE, MMMM d", java.util.Calendar.getInstance()).toString() },
+        )
+        if (searchOpen) {
+            SearchField(
+                value = state.query,
+                onValueChange = { viewModel.onQueryChange(it) },
+                onClear = { searchOpen = false; viewModel.clearQuery() },
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        TopicRow(
+            categories = state.categories,
+            selected = state.selectedCategory,
+            onSelect = { viewModel.selectCategory(it) },
+        )
+        HorizontalDivider(color = Line)
+        Box(Modifier.weight(1f)) {
+            when {
+                state.loading && state.articles.isEmpty() -> FeedSkeleton()
+                state.error != null && state.articles.isEmpty() -> ErrorPane(
+                    message = state.error!!,
+                    onRetry = { viewModel.retry() },
+                )
+                state.articles.isEmpty() -> EmptyPane(
+                    query = state.query,
+                    onClear = { viewModel.clearQuery() },
+                )
+                else -> FeedList(
+                    state = state,
+                    onOpenArticle = onOpenArticle,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun Masthead(
+    searchOpen: Boolean,
+    onSearchToggle: () -> Unit,
+    onRefresh: () -> Unit,
+    dateline: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "NEXORA",
+            style = MaterialTheme.typography.displaySmall,
+            color = Ink,
+        )
+        Text(
+            text = ".",
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 22.sp),
+            color = Accent,
+        )
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onSearchToggle) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = "Search",
+                tint = if (searchOpen) Ink else Muted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(onClick = onRefresh) {
+            Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = "Refresh",
+                tint = Muted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = dateline.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = Muted,
+        )
+        Spacer(Modifier.weight(1f))
+        if (searchOpen) {
+            IconButton(onClick = onSearchToggle) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Close search",
+                    tint = Muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
+        cursorBrush = SolidColor(Accent),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .focusRequester(focusRequester),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PaperWhite)
+                    .then(if (value.isEmpty()) Modifier.padding(start = 14.dp) else Modifier.padding(start = 14.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "Search headlines, sources…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Muted.copy(alpha = 0.7f),
+                        )
+                    }
+                    innerTextField()
+                }
+                if (value.isNotEmpty()) {
+                    IconButton(
+                        onClick = onClear,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .width(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear search",
+                            tint = Accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+fun TopicRow(categories: List<Category>, selected: String, onSelect: (String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        items(categories, key = { it.id }) { category ->
+            val active = category.id == selected
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (active) Ink else Color.Transparent,
+                    )
+                    .then(
+                        if (active) Modifier
+                        else Modifier
+                            .height(34.dp)
+                            .border(1.dp, Line, RoundedCornerShape(999.dp)),
+                    )
+                    .clickable { onSelect(category.id) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = category.label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (active) Paper else Muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionHead(title: String, meta: String?) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Spacer(Modifier.width(12.dp))
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = Line,
+        )
+        if (meta != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = meta.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = Muted,
+            )
+        }
+    }
+}
+
+@Composable
+fun FeedList(state: FeedUiState, onOpenArticle: (String) -> Unit) {
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
+    ) {
+        state.leadArticle?.let { lead ->
+            item(key = "hero") {
+                HeroCard(lead) { onOpenArticle(lead.id) }
+                Spacer(Modifier.height(30.dp))
+                SectionHead(
+                    title = TOPIC_TITLES[state.selectedCategory] ?: "Latest",
+                    meta = "${state.total} ${if (state.total == 1) "story" else "stories"}",
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+        if (state.leadArticle == null) {
+            item(key = "head") {
+                SectionHead(
+                    title = if (state.query.isBlank())
+                        TOPIC_TITLES[state.selectedCategory] ?: "Latest"
+                    else
+                        "Results for “${state.query}”",
+                    meta = null,
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+        items(
+            items = state.remaining,
+            key = { it.id },
+        ) { article ->
+            StoryRow(article) { onOpenArticle(article.id) }
+        }
+    }
+}
+
+@Composable
+fun HeroCard(article: Article, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        ArticleMedia(article, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "LEAD STORY",
+                style = MaterialTheme.typography.labelSmall,
+                color = Accent,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (article.source.isNotBlank())
+                    article.source.uppercase()
+                else
+                    "NEWS",
+                style = MaterialTheme.typography.labelSmall,
+                color = Muted,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = article.title,
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = article.summary,
+            style = MaterialTheme.typography.bodyLarge.copy(color = InkSoft),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Read the story  →",
+            style = MaterialTheme.typography.labelSmall.copy(
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            ),
+            color = Ink,
+        )
+    }
+}
+
+@Composable
+fun StoryRow(article: Article, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = article.categoryLabel.ifBlank { "News" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Accent,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = article.source.ifBlank { "NEWS" }.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "${article.source.ifBlank { "NEWS" }} · ${TimeFormat.ago(article.publishedAt)} · ${article.readMinutes} min read",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Muted,
+                )
+            }
+            ArticleMedia(
+                article,
+                modifier = Modifier
+                    .width(104.dp)
+                    .aspectRatio(1.15f),
+            )
+        }
+    }
+}
+
+@Composable
+fun ArticleMedia(article: Article, modifier: Modifier = Modifier) {
+    val hue = remember(article.id) { hueOf(article.id) }
+    val start = remember(hue) { Color.hsl(hue, 0.42f, 0.88f) }
+    val end = remember(hue) { Color.hsl((hue + 38f) % 360f, 0.34f, 0.70f) }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(start, end))),
+    ) {
+        val image = article.image
+        if (!image.isNullOrBlank()) {
+            AsyncImage(
+                model = image,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+private fun hueOf(id: String): Float {
+    var hash = 0
+    for (char in id) hash = (hash * 31 + char.code) % 360
+    return hash.toFloat()
+}
+
+@Composable
+fun FeedSkeleton() {
+    val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 0.06f,
+        targetValue = 0.13f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "shimmer",
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 10f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Ink.copy(alpha = alpha)),
+        )
+        Spacer(Modifier.height(18.dp))
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Ink.copy(alpha = alpha)),
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Ink.copy(alpha = alpha)),
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+fun ErrorPane(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "The newsroom is unreachable",
+            style = MaterialTheme.typography.titleLarge,
+            color = Ink,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Muted,
+        )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Retry",
+            modifier = Modifier.clickable { onRetry() },
+            style = MaterialTheme.typography.labelSmall.copy(
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            ),
+            color = Accent,
+        )
+    }
+}
+
+@Composable
+fun EmptyPane(query: String, onClear: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = if (query.isNotBlank())
+                "Nothing matches “$query”"
+            else
+                "No stories in this topic yet",
+            style = MaterialTheme.typography.titleLarge,
+            color = Ink,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = if (query.isNotBlank())
+                "Try a broader word, or browse another topic above."
+            else
+                "Pull the latest edition from the newsroom and try again.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Muted,
+        )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Refresh edition",
+            modifier = Modifier.clickable { onClear() },
+            style = MaterialTheme.typography.labelSmall.copy(
+                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            ),
+            color = Accent,
+        )
+    }
+}

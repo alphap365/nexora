@@ -1,0 +1,21 @@
+[package]
+name = "nexora-backend"
+version = "1.0.0"
+edition = "2021"
+description = "Nexora news API — Rust backend on the rsnews engine"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+# rsnews pinned to the exact GitHub release tag. Cargo caches the git
+# checkout under ~/.cargo/git and Cargo.lock pins the resolved revision,
+# so rebuilds reuse the cache; delete that cache and Cargo re-clones.
+rsnews = { git = "https://github.com/alphap365/rsnews", tag = "v0.1.1" }
+
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+
+[profile.release]
+lto = true

@@ -1,0 +1,47 @@
+# Rust
+target/
+
+# Android
+.gradle/
+local.properties
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+venv/
+test_env/
+env/
+ENV/
+.venv
+*.egg-info/
+dist/
+build/
+*.log
+
+# Local workflow notes
+TODO.md
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+*.local.json
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+.gitignore
+scripts/
+!scripts/
+!scripts/build-termux-wheels.sh
+workflow.py
+
+developement/
+*.patch
+.*_cache/
+
+.freebuff
