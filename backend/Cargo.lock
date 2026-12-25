@@ -1159,7 +1159,6 @@ dependencies = [
 [[package]]
 name = "rsnews"
 version = "0.1.1"
-source = "git+https://github.com/alphap365/rsnews?rev=24d281ff718fa0d0f7809817fde11e861764ed2d#24d281ff718fa0d0f7809817fde11e861764ed2d"
 dependencies = [
  "base64",
  "clap",

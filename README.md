@@ -3,7 +3,7 @@
 Nexora is a small editorial news app for demo/review:
 
 - **Rust** — the news engine in `backend/`. It uses the [rsnews](https://github.com/alphap365/rsnews)
-  toolkit (pinned by git rev in `backend/Cargo.toml`) to fetch and parse the
+  toolkit (git submodule at `rsnews/`) to fetch and parse the
   curated RSS feeds, dedupe them, cache them in memory, and expose the same
   JSON API as before. It also serves the **web reader** (the reviewable front end).
 - **Kotlin** — a Jetpack Compose app on Android that talks to the same API and mirrors the same paper-and-ink editorial design.
@@ -35,11 +35,32 @@ background on startup, and refreshes every ~5 minutes. If no feeds are
 reachable, it keeps the bundled offline sample so the demo never opens on a
 blank screen.
 
-rsnews is a pinned **git dependency** (exact `rev`, currently the
-post-v0.1.1 blank-image fix), not a vendored copy: Cargo caches the
-checkout under `~/.cargo/git`, `Cargo.lock` pins the resolved revision,
-and deleting that cache simply makes the next build re-clone it. Bump
-the rev/tag in `backend/Cargo.toml` to upgrade.
+rsnews is a **git submodule** at `rsnews/` (see `.gitmodules`), consumed
+as a Cargo path dependency by `backend/`. Clone with
+`git clone --recurse-submodules https://github.com/alphap365/nexora.git`
+(or `git submodule update --init` in an existing clone); without the
+submodule the backend will not build.
+
+## Release / build strategy (GitHub Actions)
+
+Two repos, two release cadences, one pin between them:
+
+1. **rsnews** releases on its own tags (`vX.Y.Z`: version bump in
+   `Cargo.toml` + `pyproject.toml`, then tag — its Build/Publish
+   workflows produce the wheels/sdist and the PyPI release).
+2. **Bump the pin:** in nexora, move the submodule gitlink to the rsnews
+   release commit — `git -C rsnews fetch --tags && git -C rsnews checkout
+   vX.Y.Z && git add rsnews` — and commit. The Cargo path dependency
+   does not change; only the gitlink moves. (Right now the gitlink sits
+   at `24d281f`, the post-v0.1.1 blank-image fix, ahead of the next
+   rsnews tag.)
+3. **nexora CI** (`.github/workflows/ci.yml`, on push to `main` + PRs)
+   checks out submodules, runs `cargo test` + release build for the
+   backend, and builds the Android debug APK (JDK 17, SDK 35).
+4. **nexora Release** (`.github/workflows/release.yml`, on `v*` tags)
+   builds the APK and the Linux backend binary and cuts a GitHub Release
+   with both attached. Tagging nexora is the whole trigger — no manual
+   artifact handling.
 
 ## Run the Kotlin app
 

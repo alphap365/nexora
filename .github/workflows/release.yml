@@ -1,0 +1,125 @@
+# Nexora release: pushing a v* tag (matching this repo's version, e.g.
+# v0.1.2) builds the Android APK and the Rust backend binary, then cuts a
+# GitHub Release with both attached. Re-dispatching for an existing tag
+# replaces the release assets instead of failing.
+#
+# The rsnews dependency is NOT part of this flow: it is a git submodule
+# pinned by gitlink. To consume a new rsnews release, bump the gitlink
+# in a normal commit first (see README "Release / build strategy"),
+# then tag nexora.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing nexora tag to release (e.g. v0.1.2)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble debug APK
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexora-app-${{ inputs.tag || github.ref_name }}.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  backend:
+    name: Build backend binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo build (release)
+        run: cargo build --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexora-backend-${{ inputs.tag || github.ref_name }}-linux-x86_64
+          path: backend/target/release/nexora-backend
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release ${{ inputs.tag || github.ref_name }}
+    needs: [android, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Only this job may write: creating/editing the GitHub Release.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nexora-*
+          path: dist
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -la dist/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; replacing its assets."
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "Nexora $TAG"
+          else
+            gh release create "$TAG" dist/* \
+              --title "Nexora $TAG" \
+              --generate-notes \
+              --verify-tag
+          fi

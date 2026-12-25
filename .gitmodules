@@ -1,0 +1,3 @@
+[submodule "rsnews"]
+	path = rsnews
+	url = https://github.com/alphap365/rsnews.git
