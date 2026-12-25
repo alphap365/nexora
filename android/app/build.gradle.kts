@@ -16,9 +16,8 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // 10.0.2.2 is the host machine as seen from the Android emulator.
-        // Point this at your LAN IP when running on a physical device.
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
+        // No API_BASE_URL: the app embeds the Rust engine (rsnews via
+        // JNI, libnexora_core.so in jniLibs) and fetches feeds on-device.
     }
 
     buildTypes {
@@ -68,9 +67,6 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.kotlinx.serialization)
-    implementation(libs.okhttp)
     implementation(libs.coil.compose)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

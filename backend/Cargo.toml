@@ -6,19 +6,14 @@ description = "Nexora news API — Rust backend on the rsnews engine"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-# rsnews is a git submodule of this repo (see ../rsnews and .gitmodules),
-# pinned by the submodule gitlink commit. Upgrade path: cut a release tag
-# in rsnews (e.g. v0.1.2), then bump the gitlink here
-# (`git -C rsnews checkout v0.1.2 && git add rsnews`) — this path
-# dependency does not change. Clone nexora with
-# `git clone --recurse-submodules` (CI uses submodules: true).
-rsnews = { path = "../rsnews" }
+# The shared engine (also embedded in the Android app via JNI). It owns
+# the rsnews submodule dependency (see ../rsnews and .gitmodules).
+nexora-core = { path = "../core" }
 
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha1 = "0.10"
 
 [profile.release]
 lto = true

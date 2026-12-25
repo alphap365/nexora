@@ -47,9 +47,40 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # The app embeds the Rust engine (rsnews via JNI): build
+      # libnexora_core.so per ABI first (the .so files are not committed).
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Build native libraries (rsnews via JNI)
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        run: |
+          NDK_DIR="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)"
+          BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          build_abi() {
+            triple="$1"; abi="$2"; clang_prefix="$3"
+            us="$(echo "$triple" | tr '-' '_')"
+            upper="$(echo "$us" | tr 'a-z' 'A-Z')"
+            export "CARGO_TARGET_${upper}_LINKER=$BIN/${clang_prefix}-clang"
+            export "CARGO_TARGET_${upper}_AR=$BIN/llvm-ar"
+            export "CC_${us}=$BIN/${clang_prefix}-clang"
+            export "CXX_${us}=$BIN/${clang_prefix}-clang++"
+            export "AR_${us}=$BIN/llvm-ar"
+            export "RANLIB_${us}=$BIN/llvm-ranlib"
+            export "CFLAGS_${us}=--target=${clang_prefix}"
+            export "CXXFLAGS_${us}=--target=${clang_prefix}"
+            cargo build --release --manifest-path core/Cargo.toml --target "$triple" --features jni
+            mkdir -p "android/app/src/main/jniLibs/$abi"
+            cp "core/target/$triple/release/libnexora_core.so" "android/app/src/main/jniLibs/$abi/"
+          }
+          build_abi aarch64-linux-android arm64-v8a aarch64-linux-android26
+          build_abi x86_64-linux-android x86_64 x86_64-linux-android26
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug

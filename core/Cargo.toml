@@ -1,0 +1,27 @@
+[package]
+name = "nexora-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nexora news engine — shared by the Rust backend server and the Android app (via JNI)"
+license = "MIT OR Apache-2.0"
+
+[lib]
+# rlib: consumed by the backend server. cdylib: libnexora_core.so loaded
+# by the Android app (System.loadLibrary("nexora_core")).
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Enables the JNI bridge (dev.nexora.news.data.RsnewsEngine). Android
+# .so builds pass --features jni; host builds can omit it.
+jni = ["dep:jni"]
+
+[dependencies]
+# rsnews is a git submodule of the nexora repo (see ../rsnews).
+rsnews = { path = "../rsnews" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+# Optional (feature "jni"): FFI declarations only, so the bridge also
+# compile-checks on host targets, not just Android.
+jni = { version = "0.21", optional = true }

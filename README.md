@@ -2,14 +2,15 @@
 
 Nexora is a small editorial news app for demo/review:
 
-- **Rust** — the news engine in `backend/`. It uses the [rsnews](https://github.com/alphap365/rsnews)
-  toolkit (git submodule at `rsnews/`) to fetch and parse the
-  curated RSS feeds, dedupe them, cache them in memory, and expose the same
-  JSON API as before. It also serves the **web reader** (the reviewable front end).
-- **Kotlin** — a Jetpack Compose app on Android that talks to the same API and mirrors the same paper-and-ink editorial design.
+- **Rust** — the shared news engine in `core/` (nexora-core), built on [rsnews](https://github.com/alphap365/rsnews)
+  (git submodule at `rsnews/`): fetch/parse the curated RSS feeds, dedupe,
+  cache in memory. The `backend/` server wraps it in the JSON API below and
+  serves the **web reader**; the Android app embeds the same crate via JNI.
+- **Kotlin** — a Jetpack Compose app on Android talking to the embedded engine and mirroring the same paper-and-ink editorial design.
 
-The Android app never embeds Rust: it reaches the backend over HTTP
-(`10.0.2.2:8000` from the emulator, your LAN address on a physical device).
+The Android app needs **no endpoint and no running server**: it calls the
+embedded Rust engine directly (`libnexora_core.so`, JNI) and fetches feeds
+on-device. The HTTP backend now serves only the web reader / development.
 
 ## Quick start (review the web reader now)
 
@@ -56,7 +57,9 @@ Two repos, two release cadences, one pin between them:
    rsnews tag.)
 3. **nexora CI** (`.github/workflows/ci.yml`, on push to `main` + PRs)
    checks out submodules, runs `cargo test` + release build for the
-   backend, and builds the Android debug APK (JDK 17, SDK 35).
+   backend, then builds the native Android libraries from `core/`
+   (NDK r28c + Rust Android targets; the `.so` files are gitignored) and
+   the debug APK (JDK 17, SDK 35) with them packaged in `jniLibs/`.
 4. **nexora Release** (`.github/workflows/release.yml`, on `v*` tags)
    builds the APK and the Linux backend binary and cuts a GitHub Release
    with both attached. Tagging nexora is the whole trigger — no manual
@@ -65,20 +68,25 @@ Two repos, two release cadences, one pin between them:
 ## Run the Kotlin app
 
 Requirements on this machine: JDK 17, Android SDK (`C:\Android`, managed
-with the `android` CLI), Gradle (the wrapper in `android/` pins 8.9).
+with the `android` CLI) including NDK r28c, Rust with the Android targets,
+Gradle (the wrapper in `android/` pins 8.9). No backend server is needed —
+the engine is embedded in the APK.
 
 ```powershell
+# 1. Build the Rust/native libraries into android/app/src/main/jniLibs/
+#    (arm64-v8a + x86_64; the .so files are gitignored, CI builds them too)
+android sdk install "ndk;28.2.13676358"   # once
+pwsh -File core/build-android.ps1
+
+# 2. Build + install the APK
 cd android
 .\gradlew.bat assembleDebug          # app\build\outputs\apk\debug\app-debug.apk
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-1. Start the Rust backend (above) so it is listening on port 8000.
-2. Boot an emulator (`android emulator start MediumTablet` or Android Studio).
-3. Run `NexoraApp`. The `API_BASE_URL` build config points at `http://10.0.2.2:8000/`
-   (the host machine as seen from the emulator).
-
-On a physical device, change `API_BASE_URL` to your machine's LAN address in `app/build.gradle.kts`.
+Boot an emulator (`android emulator start MediumTablet` or Android Studio)
+or connect a device, then run `NexoraApp` — the first load fetches the feeds
+on-device (a few seconds), later loads serve the in-process cache.
 
 ## API
 

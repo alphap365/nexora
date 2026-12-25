@@ -9,7 +9,7 @@ use std::sync::RwLock;
 
 use sha1::{Digest, Sha1};
 
-use crate::models::{Article, Category, Health};
+use crate::models::{Article, Category, FeedResponse, Health};
 use crate::seed::seed_articles;
 use crate::sources::{category_label, CATEGORIES, SOURCES};
 
@@ -20,6 +20,9 @@ struct Inner {
     articles: Vec<Article>,
     updated_at: Option<String>,
     live: bool,
+    /// Unix seconds of the last refresh *attempt* (0 = never). Used by
+    /// `ensure_fresh` so an offline device does not re-fetch constantly.
+    last_refresh_unix: i64,
 }
 
 pub struct Store {
@@ -33,6 +36,7 @@ impl Default for Store {
                 articles: seed_articles(),
                 updated_at: None,
                 live: false,
+                last_refresh_unix: 0,
             }),
         }
     }
@@ -146,6 +150,8 @@ impl Store {
     /// Fetch every source (via rsnews), merge, dedupe, swap the cache.
     /// Blocking by design — call from spawn_blocking.
     pub fn refresh(&self) {
+        self.inner.write().unwrap().last_refresh_unix =
+            rsnews::util::dates::now_unix();
         let client = rsnews::http::default_client();
         let collected: Vec<rsnews::Article> = std::thread::scope(|scope| {
             let handles: Vec<_> = SOURCES
@@ -282,6 +288,51 @@ impl Store {
             updated_at: inner.updated_at.clone(),
             sources: SOURCES.len(),
         }
+    }
+
+    /// Fetch live feeds if we have never succeeded, or the last attempt
+    /// is older than the refresh interval. Blocking — the Android JNI
+    /// entry points call this so the app needs no separate server to
+    /// have started the engine first. The HTTP backend manages its own
+    /// refresh loop and does not call this.
+    pub fn ensure_fresh(&self) {
+        let (live, last) = {
+            let inner = self.inner.read().unwrap();
+            (inner.live, inner.last_refresh_unix)
+        };
+        let now = rsnews::util::dates::now_unix();
+        if (!live && last == 0) || now - last > REFRESH_SECONDS as i64 {
+            self.refresh();
+        }
+    }
+}
+
+/// Same cadence as the backend server's refresh loop.
+const REFRESH_SECONDS: u64 = 300;
+
+/// Process-wide engine for embedded (JNI) use: one cache per app process.
+static STORE: std::sync::LazyLock<Store> = std::sync::LazyLock::new(Store::default);
+
+/// `GET /api/articles` as a JSON string (embedded entry point).
+pub fn feed_json(category: &str, q: &str, limit: usize, offset: usize) -> String {
+    STORE.ensure_fresh();
+    let (articles, total, updated_at, live) = STORE.query(category, q, limit, offset);
+    serde_json::to_string(&FeedResponse {
+        articles,
+        total,
+        updated_at,
+        categories: STORE.categories(),
+        live,
+    })
+    .unwrap_or_default()
+}
+
+/// `GET /api/articles/{id}` as a JSON string; "" when not found.
+pub fn article_json(article_id: &str) -> String {
+    STORE.ensure_fresh();
+    match STORE.get(article_id) {
+        Some(article) => serde_json::to_string(&article).unwrap_or_default(),
+        None => String::new(),
     }
 }
 

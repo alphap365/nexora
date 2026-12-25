@@ -5,13 +5,11 @@
 //! from the `backend/` folder, then open http://127.0.0.1:8000
 //! Set HOST / PORT to change the bind address (default 127.0.0.1:8000).
 
-mod models;
-mod seed;
-mod sources;
-mod store;
-
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use nexora_core::models;
+use nexora_core::Store;
 
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -21,8 +19,7 @@ use axum::Router;
 use serde::Deserialize;
 use serde_json::json;
 
-use models::FeedResponse;
-use store::Store;
+use nexora_core::models::FeedResponse;
 
 const REFRESH_SECONDS: u64 = 300;
 
