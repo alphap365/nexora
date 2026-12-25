@@ -42,7 +42,7 @@ impl Default for Store {
     }
 }
 
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     rsnews::util::dates::DateTime::from_unix(rsnews::util::dates::now_unix()).to_iso_utc()
 }
 
@@ -65,10 +65,11 @@ fn clean(text: &str, limit: Option<usize>) -> String {
 }
 
 fn paragraphs(text: &str) -> Vec<String> {
-    text.split("\n\n")
+    // Extracted text may separate paragraphs with single newlines only.
+    text.split('\n')
         .map(|chunk| clean(chunk, None))
         .filter(|p| p.chars().count() >= 60)
-        .take(4)
+        .take(8)
         .collect()
 }
 
@@ -263,6 +264,38 @@ impl Store {
             .cloned()
     }
 
+    /// Like [`Store::get`], but enriches a feed-only article (no body
+    /// beyond the summary) with its full text via rsnews extraction
+    /// (`get_article`: JSON-LD → OpenGraph → DOM heuristics) and caches
+    /// the enriched copy, so repeat opens are free. Blocking network
+    /// work — callers on async runtimes should use spawn_blocking;
+    /// the JNI entry point already runs on a background thread.
+    /// Extraction failure keeps the original article untouched.
+    pub fn get_with_full_text(&self, article_id: &str) -> Option<Article> {
+        let article = self.get(article_id)?;
+        if article.url.is_empty() || article.body.len() > 1 {
+            return Some(article);
+        }
+        let client = rsnews::http::default_client();
+        let extracted = rsnews::get_article(&client, &article.url, 15);
+        let body = paragraphs(&extracted.text);
+        if body.len() <= article.body.len() {
+            return Some(article);
+        }
+        let enriched = Article {
+            read_minutes: read_minutes(&article.summary, &body),
+            body,
+            ..article.clone()
+        };
+        {
+            let mut inner = self.inner.write().unwrap();
+            if let Some(slot) = inner.articles.iter_mut().find(|a| a.id == article_id) {
+                *slot = enriched.clone();
+            }
+        }
+        Some(enriched)
+    }
+
     pub fn categories(&self) -> Vec<Category> {
         let inner = self.inner.read().unwrap();
         let total = inner.articles.len();
@@ -328,9 +361,10 @@ pub fn feed_json(category: &str, q: &str, limit: usize, offset: usize) -> String
 }
 
 /// `GET /api/articles/{id}` as a JSON string; "" when not found.
+/// Enriches with full text via rsnews extraction on first open.
 pub fn article_json(article_id: &str) -> String {
     STORE.ensure_fresh();
-    match STORE.get(article_id) {
+    match STORE.get_with_full_text(article_id) {
         Some(article) => serde_json::to_string(&article).unwrap_or_default(),
         None => String::new(),
     }

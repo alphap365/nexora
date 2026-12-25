@@ -3,8 +3,8 @@
 A small editorial news app: one Rust news engine, two clients.
 
 - **nexora-core** (`core/`) — the shared engine. Built on
-  [rsnews](https://github.com/alphap365/rsnews) (included as the `rsnews/`
-  git submodule), it fetches and parses the curated RSS feeds, dedupes
+  [rsnews](https://github.com/alphap365/rsnews) (included as the
+  `third_party/rsnews/` git submodule), it fetches and parses the curated RSS feeds, dedupes
   stories, caches them in memory with an offline seed fallback, and
   serves every client the same JSON shape.
 - **backend** (`backend/`) — a Rust HTTP server exposing that engine as a
@@ -12,6 +12,9 @@ A small editorial news app: one Rust news engine, two clients.
 - **android** (`android/`) — a Jetpack Compose app that embeds the same
   engine via JNI (`libnexora_core.so`). It needs no server and no
   endpoint: it fetches feeds on-device.
+- **desktop** (`desktop/`) — a Rust/egui app (Windows first; Linux from
+  the same crate next) embedding the same engine directly, with the
+  same feature set as Android.
 
 ```text
                     ┌────────────────────────────┐
@@ -22,14 +25,61 @@ A small editorial news app: one Rust news engine, two clients.
         backend (HTTP + web reader)     android app (JNI, embedded)
 ```
 
+## Features
+
+**Engine (nexora-core, on rsnews)**
+
+- Embedded in the Android app via JNI — no server or endpoint needed;
+  the same engine backs the HTTP backend and web reader.
+- Live aggregation from 10 curated RSS feeds with rsnews dedupe,
+  in-memory cache with 5-minute refresh, and an offline seed fallback.
+- Publisher images taken from feed media/enclosures when present.
+- Full-text extraction when a story is opened (rsnews
+  `get_article`: JSON-LD → Open Graph → DOM heuristics), cached
+  in-process; stories that cannot be extracted fall back to the summary.
+
+**Android app**
+
+- Editorial feed with lead story, topic row
+  (Top / World / Technology / Science / Business / Culture), relative
+  timestamps and read times.
+- Search with debounce and persisted recent searches (clearable).
+- Bookmarks on feed cards and the article screen, persisted locally and
+  collected under a **Saved** topic that also works offline.
+- Pull-to-refresh, share sheet, and skeleton / offline / error states.
+
+**Desktop app (`desktop/`)**
+
+- Windows-first egui client on the embedded engine: topics, search with
+  recent searches, lead-story feed, full-text article view, bookmarks —
+  with the same local persistence as Android. Linux follows from the
+  same crate.
+
+**Accounts, sync & notifications**
+
+- Optional accounts on the backend (register/sign-in, Argon2-hashed
+  passwords, bearer-token sessions).
+- Cross-device sync of bookmarks and recent searches: merge on
+  sign-in, push on change — Android and desktop. Guest mode stays
+  fully local; the reading engine itself never needs the server.
+- New-story notifications from a background refresh poll: in-app +
+  OS toast on desktop, WorkManager periodic check (15 min) with a
+  system notification on Android.
+
+**Web reader (`backend/`)**
+
+- The same feed, search and article views in the browser over the JSON
+  API, including extracted full text when available.
+
 ## Project layout
 
 ```text
 nexora/
 ├── core/                     shared Rust engine (+ JNI bridge, .so build script)
-├── backend/                  HTTP API + web reader (wraps core)
+├── backend/                  HTTP API + web reader + accounts/sync (wraps core)
 ├── android/                  Kotlin/Jetpack Compose app (embeds core via JNI)
-├── rsnews/                   git submodule: the rsnews toolkit
+├── desktop/                  Rust/egui desktop app (embeds core directly)
+├── third_party/rsnews/       git submodule: the rsnews toolkit
 ├── .github/workflows/        CI + Release (see "Release / build strategy")
 └── README.md
 ```
@@ -46,7 +96,7 @@ nexora/
   `android/` — nothing else to install.
 - Clone with submodules: `git clone --recurse-submodules <this-repo-url>`
   (or run `git submodule update --init` in an existing clone). The
-  backend and the native Android build both fail without `rsnews/`.
+  backend and the native Android build both fail without `third_party/rsnews/`.
 
 ## Quick start — web reader
 
@@ -88,12 +138,12 @@ Two repositories, two release cadences, one pin between them:
    rsnews release commit and committing the result:
 
    ```bash
-   git -C rsnews fetch --tags
-   git -C rsnews checkout <rsnews-tag>
-   git add rsnews
+   git -C third_party/rsnews fetch --tags
+   git -C third_party/rsnews checkout <rsnews-tag>
+   git add third_party/rsnews
    ```
 
-   The Cargo path dependency (`rsnews = { path = "../rsnews" }` in
+   The Cargo path dependency (`rsnews = { path = "../third_party/rsnews" }` in
    `core/Cargo.toml`) does not change — only the gitlink moves.
 3. **CI** (`.github/workflows/ci.yml`, on pushes to `main` and pull
    requests) checks out submodules, tests and builds the backend, builds
@@ -125,5 +175,11 @@ reachable right now form the live edition.
 - Articles carry publisher images when the feed provides media; feeds
   without media render the UI's gradient placeholder, and the summary is
   the body fallback.
+- Full-text extraction depends on what each publisher page exposes;
+  some stories remain summary-only.
+- Desktop v1 is text-first (no publisher images yet); Linux desktop
+  builds follow from the same crate.
+- Notifications are periodic polls (desktop 5 min, Android 15 min via
+  WorkManager), not realtime push.
 - Headlines, summaries and images belong to their publishers; Nexora
   only aggregates and formats them.

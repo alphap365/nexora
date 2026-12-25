@@ -35,7 +35,7 @@ foreach ($job in $jobs) {
     Set-Item "Env:CXXFLAGS_${us}" "--target=$($job.Clang)"
 
     Write-Output "Building $($job.Triple)..."
-    cargo build --release --target $job.Triple --features jni
+    cargo build --release --manifest-path "$PSScriptRoot\Cargo.toml" --target $job.Triple --features jni
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $($job.Triple)" }
 
     $destDir = Join-Path $PSScriptRoot "..\android\app\src\main\jniLibs\$($job.Abi)"

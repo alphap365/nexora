@@ -68,6 +68,7 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
+    implementation(libs.work.ktx)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

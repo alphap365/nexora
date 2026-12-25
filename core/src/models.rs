@@ -2,9 +2,9 @@
 //! (the bundled web reader and the Kotlin/Compose app). Field names are
 //! identical to the former Python API, so clients need no changes.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Article {
     pub id: String,
     pub title: String,

@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -31,7 +34,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +72,10 @@ fun ArticleScreen(articleId: String, onBack: () -> Unit) {
     }
 
     val article = state.value ?: return@ArticleScreen
+    val context = LocalContext.current
+    var bookmarked by remember(article.id) {
+        mutableStateOf(ServiceLocator.bookmarks.isBookmarked(article.id))
+    }
 
     Column(
         modifier = Modifier
@@ -72,7 +83,24 @@ fun ArticleScreen(articleId: String, onBack: () -> Unit) {
             .background(Paper)
             .systemBarsPadding(),
     ) {
-        TopBar(onBack = onBack)
+        TopBar(
+            onBack = onBack,
+            isBookmarked = bookmarked,
+            onToggleBookmark = {
+                ServiceLocator.bookmarks.toggle(article)
+                bookmarked = !bookmarked
+            },
+            onShare = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, article.title)
+                    putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
+                }
+                runCatching {
+                    context.startActivity(Intent.createChooser(send, "Share story"))
+                }
+            },
+        )
         Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ArticleBody(article)
         }
@@ -80,7 +108,12 @@ fun ArticleScreen(articleId: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onBack: () -> Unit) {
+private fun TopBar(
+    onBack: () -> Unit,
+    isBookmarked: Boolean,
+    onToggleBookmark: () -> Unit,
+    onShare: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -101,6 +134,23 @@ private fun TopBar(onBack: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onShare) {
+            Icon(
+                imageVector = Icons.Filled.Share,
+                contentDescription = "Share story",
+                tint = Muted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(onClick = onToggleBookmark) {
+            Icon(
+                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                tint = if (isBookmarked) Accent else Muted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
     HorizontalDivider(color = Line)
 }
@@ -177,6 +227,15 @@ private fun ArticleBody(article: Article) {
         if (article.image != null) {
             ArticleMedia(article, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             Spacer(Modifier.height(18.dp))
+        }
+        if (article.body.size > 1 || article.body.firstOrNull().orEmpty().length > 600) {
+            // Enriched on open by rsnews full-text extraction (core).
+            Text(
+                text = "FULL TEXT — EXTRACTED BY RSNEWS",
+                style = MaterialTheme.typography.labelSmall,
+                color = Accent,
+            )
+            Spacer(Modifier.height(10.dp))
         }
         val paragraphs = article.body.ifEmpty { listOf(article.summary) }
         for (i in paragraphs.indices) {

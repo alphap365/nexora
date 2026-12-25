@@ -1,6 +1,9 @@
 # Rust
 target/
 
+# Backend local data (accounts, sessions, sync state)
+backend/data/
+
 # Android
 .gradle/
 local.properties
