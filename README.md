@@ -3,7 +3,7 @@
 Nexora is a small editorial news app for demo/review:
 
 - **Rust** — the news engine in `backend/`. It uses the [rsnews](https://github.com/alphap365/rsnews)
-  toolkit (pinned by git tag in `backend/Cargo.toml`) to fetch and parse the
+  toolkit (pinned by git rev in `backend/Cargo.toml`) to fetch and parse the
   curated RSS feeds, dedupe them, cache them in memory, and expose the same
   JSON API as before. It also serves the **web reader** (the reviewable front end).
 - **Kotlin** — a Jetpack Compose app on Android that talks to the same API and mirrors the same paper-and-ink editorial design.
@@ -35,10 +35,11 @@ background on startup, and refreshes every ~5 minutes. If no feeds are
 reachable, it keeps the bundled offline sample so the demo never opens on a
 blank screen.
 
-rsnews is a pinned **git dependency** (`tag = "v0.1.1"`), not a vendored
-copy: Cargo caches the checkout under `~/.cargo/git`, `Cargo.lock` pins the
-exact revision, and deleting that cache simply makes the next build
-re-clone it. Bump the tag in `backend/Cargo.toml` to upgrade.
+rsnews is a pinned **git dependency** (exact `rev`, currently the
+post-v0.1.1 blank-image fix), not a vendored copy: Cargo caches the
+checkout under `~/.cargo/git`, `Cargo.lock` pins the resolved revision,
+and deleting that cache simply makes the next build re-clone it. Bump
+the rev/tag in `backend/Cargo.toml` to upgrade.
 
 ## Run the Kotlin app
 
@@ -76,8 +77,7 @@ The engine pulls from the real RSS feeds of BBC News, BBC Technology, The Guardi
 
 ## Known limits (review notes)
 
-- rsnews's RSS layer (feed-rs) does not expose feed media, so live
-  articles arrive without publisher images (the UI renders its gradient
-  placeholder) and with the summary as the body fallback. Enriching via
-  rsnews article extraction is a possible follow-up.
+- Live articles carry publisher images when the feed provides them
+  (rsnews ≥ the post-v0.1.1 image fix); feeds without media render the
+  UI's gradient placeholder, and the summary is the body fallback.
 - Headlines, summaries and images come from each publisher; Nexora only aggregates and formats them.

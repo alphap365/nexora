@@ -6,10 +6,13 @@ description = "Nexora news API — Rust backend on the rsnews engine"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-# rsnews pinned to the exact GitHub release tag. Cargo caches the git
+# rsnews pinned to an exact GitHub revision. Cargo caches the git
 # checkout under ~/.cargo/git and Cargo.lock pins the resolved revision,
 # so rebuilds reuse the cache; delete that cache and Cargo re-clones.
-rsnews = { git = "https://github.com/alphap365/rsnews", tag = "v0.1.1" }
+# rev = post-v0.1.1 commit "fix(feeds): populate top_image/images for RSS
+# articles" (blank-image fix, rsnews#2); switch back to a release tag
+# (e.g. v0.1.2) once one is cut from it.
+rsnews = { git = "https://github.com/alphap365/rsnews", rev = "24d281ff718fa0d0f7809817fde11e861764ed2d" }
 
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs"] }
