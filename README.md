@@ -1,92 +1,105 @@
-# Nexora — a Kotlin + Rust (rsnews) news demo
+# Nexora
 
-Nexora is a small editorial news app for demo/review:
+A small editorial news app: one Rust news engine, two clients.
 
-- **Rust** — the shared news engine in `core/` (nexora-core), built on [rsnews](https://github.com/alphap365/rsnews)
-  (git submodule at `rsnews/`): fetch/parse the curated RSS feeds, dedupe,
-  cache in memory. The `backend/` server wraps it in the JSON API below and
-  serves the **web reader**; the Android app embeds the same crate via JNI.
-- **Kotlin** — a Jetpack Compose app on Android talking to the embedded engine and mirroring the same paper-and-ink editorial design.
+- **nexora-core** (`core/`) — the shared engine. Built on
+  [rsnews](https://github.com/alphap365/rsnews) (included as the `rsnews/`
+  git submodule), it fetches and parses the curated RSS feeds, dedupes
+  stories, caches them in memory with an offline seed fallback, and
+  serves every client the same JSON shape.
+- **backend** (`backend/`) — a Rust HTTP server exposing that engine as a
+  JSON API and serving the bundled web reader.
+- **android** (`android/`) — a Jetpack Compose app that embeds the same
+  engine via JNI (`libnexora_core.so`). It needs no server and no
+  endpoint: it fetches feeds on-device.
 
-The Android app needs **no endpoint and no running server**: it calls the
-embedded Rust engine directly (`libnexora_core.so`, JNI) and fetches feeds
-on-device. The HTTP backend now serves only the web reader / development.
+```text
+                    ┌────────────────────────────┐
+ RSS feeds ───────► │ nexora-core  (rsnews)      │
+                    └────────────┬───────────────┘
+                    ┌────────────┴───────────────┐
+                    ▼                            ▼
+        backend (HTTP + web reader)     android app (JNI, embedded)
+```
 
-## Quick start (review the web reader now)
+## Project layout
 
-From the `backend/` folder:
+```text
+nexora/
+├── core/                     shared Rust engine (+ JNI bridge, .so build script)
+├── backend/                  HTTP API + web reader (wraps core)
+├── android/                  Kotlin/Jetpack Compose app (embeds core via JNI)
+├── rsnews/                   git submodule: the rsnews toolkit
+├── .github/workflows/        CI + Release (see "Release / build strategy")
+└── README.md
+```
+
+## Prerequisites
+
+- **Rust** stable (`rustup`). On Windows, build from a Visual Studio
+  Developer Command Prompt (or run the `vcvars64.bat` from your Visual
+  Studio installation first) so the MSVC linker is on `PATH`.
+- **JDK 17** and the **Android SDK** (platform 35, build-tools 35) with
+  **NDK r28c** — install with your SDK manager of choice, e.g.
+  `android sdk install "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"`
+  (Android CLI / `sdkmanager`). Gradle itself comes from the wrapper in
+  `android/` — nothing else to install.
+- Clone with submodules: `git clone --recurse-submodules <this-repo-url>`
+  (or run `git submodule update --init` in an existing clone). The
+  backend and the native Android build both fail without `rsnews/`.
+
+## Quick start — web reader
+
+From `backend/`:
 
 ```bash
 cargo run --release
-# now open http://127.0.0.1:8000
+# open http://127.0.0.1:8000
 ```
 
-On Windows this machine has no Windows SDK on the default PATH, so build
-from a Visual Studio developer shell (or run `vcvars64.bat` first):
+The server starts on the offline seed stories, fetches the live feeds in
+the background, and refreshes every ~5 minutes. `HOST` / `PORT` env vars
+override the bind address (default `127.0.0.1:8000`).
 
-```bat
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-cargo run --release
-```
+## Android app
 
-Set `HOST` / `PORT` env vars to change the bind address (default `127.0.0.1:8000`).
-
-The server boots serving offline seed stories, fetches live feeds in the
-background on startup, and refreshes every ~5 minutes. If no feeds are
-reachable, it keeps the bundled offline sample so the demo never opens on a
-blank screen.
-
-rsnews is a **git submodule** at `rsnews/` (see `.gitmodules`), consumed
-as a Cargo path dependency by `backend/`. Clone with
-`git clone --recurse-submodules https://github.com/alphap365/nexora.git`
-(or `git submodule update --init` in an existing clone); without the
-submodule the backend will not build.
-
-## Release / build strategy (GitHub Actions)
-
-Two repos, two release cadences, one pin between them:
-
-1. **rsnews** releases on its own tags (`vX.Y.Z`: version bump in
-   `Cargo.toml` + `pyproject.toml`, then tag — its Build/Publish
-   workflows produce the wheels/sdist and the PyPI release).
-2. **Bump the pin:** in nexora, move the submodule gitlink to the rsnews
-   release commit — `git -C rsnews fetch --tags && git -C rsnews checkout
-   vX.Y.Z && git add rsnews` — and commit. The Cargo path dependency
-   does not change; only the gitlink moves. (Right now the gitlink sits
-   at `24d281f`, the post-v0.1.1 blank-image fix, ahead of the next
-   rsnews tag.)
-3. **nexora CI** (`.github/workflows/ci.yml`, on push to `main` + PRs)
-   checks out submodules, runs `cargo test` + release build for the
-   backend, then builds the native Android libraries from `core/`
-   (NDK r28c + Rust Android targets; the `.so` files are gitignored) and
-   the debug APK (JDK 17, SDK 35) with them packaged in `jniLibs/`.
-4. **nexora Release** (`.github/workflows/release.yml`, on `v*` tags)
-   builds the APK and the Linux backend binary and cuts a GitHub Release
-   with both attached. Tagging nexora is the whole trigger — no manual
-   artifact handling.
-
-## Run the Kotlin app
-
-Requirements on this machine: JDK 17, Android SDK (`C:\Android`, managed
-with the `android` CLI) including NDK r28c, Rust with the Android targets,
-Gradle (the wrapper in `android/` pins 8.9). No backend server is needed —
-the engine is embedded in the APK.
+The app embeds the engine — there is no server to start and no URL to
+configure. The native libraries are build artifacts (gitignored), so
+build them once before Gradle:
 
 ```powershell
-# 1. Build the Rust/native libraries into android/app/src/main/jniLibs/
-#    (arm64-v8a + x86_64; the .so files are gitignored, CI builds them too)
-android sdk install "ndk;28.2.13676358"   # once
-pwsh -File core/build-android.ps1
-
-# 2. Build + install the APK
+pwsh -File core/build-android.ps1   # Windows; equivalent cargo steps are in .github/workflows/ci.yml
 cd android
-.\gradlew.bat assembleDebug          # app\build\outputs\apk\debug\app-debug.apk
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+./gradlew assembleDebug             # (gradlew.bat on Windows)
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Boot an emulator (`android emulator start MediumTablet` or Android Studio)
-or connect a device, then run `NexoraApp` — the first load fetches the feeds
-on-device (a few seconds), later loads serve the in-process cache.
+Boot any emulator or connect a device, then launch the app. The first
+load fetches the feeds on-device (a few seconds); later loads serve the
+in-process cache. Offline, it falls back to the bundled seed stories.
+
+## Release / build strategy
+
+Two repositories, two release cadences, one pin between them:
+
+1. **rsnews** releases on its own version tags (its Build/Publish
+   workflows produce the platform wheels, sdist, and PyPI release).
+2. **Bump the pin** in nexora by moving the submodule gitlink to the
+   rsnews release commit and committing the result:
+
+   ```bash
+   git -C rsnews fetch --tags
+   git -C rsnews checkout <rsnews-tag>
+   git add rsnews
+   ```
+
+   The Cargo path dependency (`rsnews = { path = "../rsnews" }` in
+   `core/Cargo.toml`) does not change — only the gitlink moves.
+3. **CI** (`.github/workflows/ci.yml`, on pushes to `main` and pull
+   requests) checks out submodules, tests and builds the backend, builds
+   the native Android libraries and the debug APK.
+4. **Release** (`.github/workflows/release.yml`, on version tags) builds
+   the APK and the backend binary and attaches both to a GitHub Release.
 
 ## API
 
@@ -102,11 +115,15 @@ Topics: `top`, `world`, `tech`, `science`, `business`, `culture`.
 
 ## Sources
 
-The engine pulls from the real RSS feeds of BBC News, BBC Technology, The Guardian, NPR, Al Jazeera, Ars Technica, ScienceDaily, MarketWatch and Hacker News via rsnews (`feeds::from_rss` + `process::dedupe_articles`). The web and Kotlin clients treat whichever feeds are up right now as the live edition.
+BBC News, BBC Technology, The Guardian, NPR, Al Jazeera, Ars Technica,
+ScienceDaily, MarketWatch and Hacker News — via rsnews
+(`feeds::from_rss` + `process::dedupe_articles`). Whichever feeds are
+reachable right now form the live edition.
 
-## Known limits (review notes)
+## Known limits
 
-- Live articles carry publisher images when the feed provides them
-  (rsnews ≥ the post-v0.1.1 image fix); feeds without media render the
-  UI's gradient placeholder, and the summary is the body fallback.
-- Headlines, summaries and images come from each publisher; Nexora only aggregates and formats them.
+- Articles carry publisher images when the feed provides media; feeds
+  without media render the UI's gradient placeholder, and the summary is
+  the body fallback.
+- Headlines, summaries and images belong to their publishers; Nexora
+  only aggregates and formats them.
