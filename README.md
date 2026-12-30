@@ -71,6 +71,22 @@ A small editorial news app: one Rust news engine, two clients.
 - The same feed, search and article views in the browser over the JSON
   API, including extracted full text when available.
 
+## Design language
+
+Android and desktop share one visual system so the apps feel like the
+same product on every platform:
+
+- **Tokens:** paper background `#F7F4EE`, ink `#14110E`, accent red
+  `#C7422B`, hairline `#D9D2C6`, muted `#6B6257`, white cards.
+- **Type:** serif display headlines with sans body/labels (desktop uses
+  strong sans headings — egui's bundled fonts).
+- **Components:** rounded cards (hero + story cards), category pills,
+  hue-gradient placeholders behind publisher images (real images load
+  over them), relative timestamps ("5 min ago") and read times everywhere.
+- **Layout:** Android — top bar, topic chips, card feed, article with a
+  bottom action bar (Save / Share / Original). Desktop — the same cards
+  in a sidebar + two-column grid shell.
+
 ## Project layout
 
 ```text
@@ -177,8 +193,7 @@ reachable right now form the live edition.
   the body fallback.
 - Full-text extraction depends on what each publisher page exposes;
   some stories remain summary-only.
-- Desktop v1 is text-first (no publisher images yet); Linux desktop
-  builds follow from the same crate.
+- Linux desktop builds follow from the same crate (Windows first).
 - Notifications are periodic polls (desktop 5 min, Android 15 min via
   WorkManager), not realtime push.
 - Headlines, summaries and images belong to their publishers; Nexora

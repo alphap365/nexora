@@ -42,6 +42,16 @@ impl Default for Store {
     }
 }
 
+/// Unix seconds for an ISO-8601 timestamp string (for relative-time UI).
+pub fn published_unix(iso: &str) -> Option<i64> {
+    rsnews::util::dates::parse_datetime(iso).map(|d| d.unix())
+}
+
+/// Current Unix time (for relative-time UI).
+pub fn now_unix() -> i64 {
+    rsnews::util::dates::now_unix()
+}
+
 pub fn now_iso() -> String {
     rsnews::util::dates::DateTime::from_unix(rsnews::util::dates::now_unix()).to_iso_utc()
 }

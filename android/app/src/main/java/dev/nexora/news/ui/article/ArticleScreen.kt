@@ -32,6 +32,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,13 +45,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nexora.news.data.ServiceLocator
 import dev.nexora.news.data.model.Article
 import dev.nexora.news.ui.feed.ArticleMedia
+import dev.nexora.news.ui.feed.CategoryPill
 import dev.nexora.news.ui.theme.Accent
 import dev.nexora.news.ui.theme.Ink
 import dev.nexora.news.ui.theme.InkSoft
@@ -76,6 +83,16 @@ fun ArticleScreen(articleId: String, onBack: () -> Unit) {
     var bookmarked by remember(article.id) {
         mutableStateOf(ServiceLocator.bookmarks.isBookmarked(article.id))
     }
+    val share: () -> Unit = {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, article.title)
+            putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(send, "Share story"))
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -83,37 +100,62 @@ fun ArticleScreen(articleId: String, onBack: () -> Unit) {
             .background(Paper)
             .systemBarsPadding(),
     ) {
-        TopBar(
-            onBack = onBack,
-            isBookmarked = bookmarked,
-            onToggleBookmark = {
-                ServiceLocator.bookmarks.toggle(article)
-                bookmarked = !bookmarked
-            },
-            onShare = {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, article.title)
-                    putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
-                }
-                runCatching {
-                    context.startActivity(Intent.createChooser(send, "Share story"))
-                }
-            },
-        )
+        TopBar(onBack = onBack)
         Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             ArticleBody(article)
+        }
+        Surface(color = PaperWhite, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        ServiceLocator.bookmarks.toggle(article)
+                        bookmarked = !bookmarked
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        contentDescription = null,
+                        tint = if (bookmarked) Accent else InkSoft,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (bookmarked) "Saved" else "Save")
+                }
+                OutlinedButton(onClick = share, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = null,
+                        tint = InkSoft,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Share")
+                }
+                if (article.url.isNotBlank()) {
+                    Button(
+                        onClick = { openUrl(context, article.url) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Ink,
+                            contentColor = Paper,
+                        ),
+                    ) {
+                        Text("Original")
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TopBar(
-    onBack: () -> Unit,
-    isBookmarked: Boolean,
-    onToggleBookmark: () -> Unit,
-    onShare: () -> Unit,
-) {
+private fun TopBar(onBack: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -134,23 +176,6 @@ private fun TopBar(
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onShare) {
-            Icon(
-                imageVector = Icons.Filled.Share,
-                contentDescription = "Share story",
-                tint = Muted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        IconButton(onClick = onToggleBookmark) {
-            Icon(
-                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                tint = if (isBookmarked) Accent else Muted,
-                modifier = Modifier.size(20.dp),
-            )
-        }
     }
     HorizontalDivider(color = Line)
 }
@@ -166,11 +191,7 @@ private fun ArticleBody(article: Article) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = article.categoryLabel.ifBlank { "News" },
-                style = MaterialTheme.typography.labelSmall,
-                color = Accent,
-            )
+            CategoryPill(article.categoryLabel.ifBlank { "News" }, filled = true)
             Spacer(Modifier.width(8.dp))
             Text(
                 text = article.source.ifBlank { "NEWS" },
@@ -208,19 +229,6 @@ private fun ArticleBody(article: Article) {
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,
             )
-            if (article.url.isNotBlank()) {
-                Text(
-                    text = "ORIGINAL AT ${article.source.uppercase()}",
-                    modifier = Modifier
-                        .clickable { openUrl(context, article.url) }
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                        .border(1.dp, Line, RoundedCornerShape(999.dp))
-                        .background(PaperWhite)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Ink,
-                )
-            }
         }
         HorizontalDivider(color = Line)
         Spacer(Modifier.height(18.dp))
@@ -250,10 +258,30 @@ private fun ArticleBody(article: Article) {
             } else {
                 NexoraTypography.bodyLarge.copy(color = InkSoft)
             }
-            Text(
-                text = paragraphs[i],
-                style = style,
-            )
+            val paragraphText = paragraphs[i]
+            if (i == 0 && paragraphText.isNotEmpty()) {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = Accent,
+                                fontSize = 40.sp,
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        ) {
+                            append(paragraphText.first().toString())
+                        }
+                        append(paragraphText.drop(1))
+                    },
+                    style = style,
+                )
+            } else {
+                Text(
+                    text = paragraphText,
+                    style = style,
+                )
+            }
             if (i < paragraphs.lastIndex) {
                 Spacer(Modifier.height(18.dp))
             }
@@ -261,26 +289,6 @@ private fun ArticleBody(article: Article) {
         Spacer(Modifier.height(24.dp))
         HorizontalDivider(color = Line)
         Spacer(Modifier.height(14.dp))
-        if (article.url.isNotBlank()) {
-            Button(
-                onClick = { openUrl(context, article.url) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Ink,
-                    contentColor = Paper,
-                ),
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 22.dp,
-                    vertical = 14.dp,
-                ),
-            ) {
-                Text(
-                    text = "READ AT ${article.source.uppercase()}",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-        }
         Text(
             text = "Aggregated by the Nexora engine. Headlines and summaries belong to their publishers.",
             style = MaterialTheme.typography.bodySmall,

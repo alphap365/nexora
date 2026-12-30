@@ -21,6 +21,8 @@ pub(crate) enum Msg {
     SyncDone(Result<(), String>),
     NewStory(String),
     Refreshed,
+    ImageLoaded(String, eframe::egui::ColorImage),
+    ImageFailed(String),
 }
 
 pub(crate) struct App {
@@ -47,6 +49,10 @@ pub(crate) struct App {
     pub(crate) busy_auth: bool,
 
     pub(crate) toasts: Vec<(String, Instant)>,
+
+    /// Decoded article images by URL (None = fetch failed, placeholder).
+    pub(crate) textures: std::collections::HashMap<String, Option<eframe::egui::TextureHandle>>,
+    pending_images: std::collections::HashSet<String>,
 }
 
 impl App {
@@ -112,7 +118,50 @@ impl App {
             auth_status: String::new(),
             busy_auth: false,
             toasts: Vec::new(),
+            textures: std::collections::HashMap::new(),
+            pending_images: std::collections::HashSet::new(),
         }
+    }
+
+    /// Texture for an article image URL, fetching + decoding it on a
+    /// background thread the first time it is seen (None until ready;
+    /// the UI draws a hue placeholder meanwhile, like Android).
+    pub(crate) fn image_texture(
+        &mut self,
+        url: &str,
+    ) -> Option<eframe::egui::TextureHandle> {
+        if let Some(tex) = self.textures.get(url) {
+            return tex.clone();
+        }
+        if url.is_empty() || self.pending_images.contains(url) {
+            return None;
+        }
+        self.pending_images.insert(url.to_string());
+        let url_owned = url.to_string();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let loaded = (|| -> Option<eframe::egui::ColorImage> {
+                let resp = net::reqwest_client().get(&url_owned).send().ok()?;
+                let bytes = resp.bytes().ok()?;
+                let img = image::load_from_memory(&bytes).ok()?;
+                let img = img.thumbnail(800, 450);
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                Some(eframe::egui::ColorImage::from_rgba_unmultiplied(
+                    [w as usize, h as usize],
+                    &rgba.into_raw(),
+                ))
+            })();
+            match loaded {
+                Some(ci) => {
+                    let _ = tx.send(Msg::ImageLoaded(url_owned, ci));
+                }
+                None => {
+                    let _ = tx.send(Msg::ImageFailed(url_owned));
+                }
+            }
+        });
+        None
     }
 
     pub(crate) fn tx_for_refresh(&self) -> Sender<Msg> {
@@ -218,9 +267,22 @@ impl App {
         });
     }
 
-    pub(crate) fn handle_msgs(&mut self) {
+    pub(crate) fn handle_msgs(&mut self, ctx: &eframe::egui::Context) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
+                Msg::ImageLoaded(url, color_image) => {
+                    self.pending_images.remove(&url);
+                    let tex = ctx.load_texture(
+                        "article-image",
+                        color_image,
+                        eframe::egui::TextureOptions::default(),
+                    );
+                    self.textures.insert(url, Some(tex));
+                }
+                Msg::ImageFailed(url) => {
+                    self.pending_images.remove(&url);
+                    self.textures.insert(url, None);
+                }
                 Msg::ArticleLoaded(article) => {
                     self.loading_article = false;
                     self.selected = article;

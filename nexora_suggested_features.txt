@@ -1,0 +1,148 @@
+NEXORA — SUGGESTED FEATURES AND PRODUCT ROADMAP
+
+PRODUCT VISION
+
+Nexora should be an open, intelligent news discovery and reading
+platform. It should help people discover, search, organize, understand,
+and follow news from sources around the world.
+
+Core principles: - Open and source-transparent - Fast and lightweight -
+Privacy-respecting - Personalized but user-controlled - AI-optional -
+Powered by RSNews
+
+1. ESSENTIAL FEATURES
+
+A. News Discovery - Top stories and latest news - Category-based
+browsing - Topic and keyword search - Country and region filtering -
+Language filtering - Multiple publisher support - RSS and Atom feed
+support - Trending topics - Breaking-news section
+
+B. Reading Experience - Clean, distraction-free article reader -
+Original publisher link - Full article extraction where permitted -
+Reading progress - Bookmarks and saved articles - Reading history -
+Dark, light, and system themes - Adjustable font size - Article
+sharing - Offline reading
+
+C. Content Organization - Personalized home feed - Custom topics and
+interests - Follow and unfollow publishers - Custom news collections -
+Duplicate article detection - Related article recommendations - Story
+grouping across publishers - Search filters and sorting
+
+D. Trust and Transparency - Publisher attribution - Original publication
+date - Last updated date - Canonical article URL - Source transparency -
+Clear distinction between reporting, opinion, and analysis - Corrections
+and update indicators
+
+2. DISTINCTIVE FEATURES
+
+A. Story Intelligence - Group multiple articles covering the same
+event - Story timelines - Publisher comparison - Developing-story
+updates - Related coverage
+
+B. Topic Explorer - Topic relationships - Historical coverage - Key
+people and organizations - Related events
+
+C. Multiple Perspectives - Side-by-side coverage - Compare reported
+facts - Agreement and disagreement indicators - Links to original
+reporting
+
+D. Advanced News Search - Exact phrase search - Publisher and domain
+filters - Date ranges - Topic filters - Boolean search - Relevance and
+chronological sorting
+
+E. News Briefings - Morning and evening briefings - Important developing
+stories - Topic-specific digests - Weekly news summaries
+
+3. PLATFORM AND USABILITY
+
+-   Responsive desktop and mobile interface
+-   Progressive Web App (PWA) support
+-   Keyboard shortcuts
+-   Accessibility (WCAG)
+-   Multi-language interface
+-   Local preferences storage
+-   Import and export settings
+-   OPML feed import and export
+-   Data backup and restore
+-   Configurable notifications
+-   Privacy controls
+-   Fast loading and caching
+-   Reading mode that removes unnecessary page elements where permitted
+-   Smart notifications for followed topics
+-   Reading statistics
+-   Optional cross-device synchronization
+-   Personal data export in JSON
+
+4. RSNEWS INTEGRATION
+
+Recommended responsibility split:
+
+NEXORA — Application and user experience - News discovery interface -
+Search and browsing experience - Topics and bookmarks - Reading
+history - Article reader and presentation - Personalization and user
+preferences - Story views and briefings
+
+RSNEWS — Rust-based news engine - News acquisition - RSS and Atom
+processing - Article extraction - Deduplication - Search and ranking -
+Story clustering - Content normalization - Asynchronous processing
+
+Architecture recommendations: - Keep RSNews independent of Nexora. -
+Define a stable, versioned interface between them. - Use asynchronous
+operations for network-heavy work. - Cache results to avoid unnecessary
+repeated fetching. - Keep user preferences and application data outside
+the news engine. - Allow RSNews to be replaced or upgraded without
+rewriting Nexora. - Do not make AI APIs mandatory for basic news
+functionality.
+
+5. DEVELOPMENT PRIORITIES
+
+P0 — FOUNDATION - News discovery - Search - Categories - RSS and Atom
+support - Article reader - Bookmarks - Reading history - Themes
+
+P1 — COMPLETE PRODUCT - Personalization - Publisher following - Story
+grouping - Offline reading - Notifications
+
+P2 — DIFFERENTIATION - Story intelligence - Multiple perspectives -
+Topic explorer - Advanced search
+
+P3 — INTELLIGENCE - News briefings - Optional AI summaries - Semantic
+search - Intelligent recommendations
+
+P4 — ECOSYSTEM - Cross-device synchronization - PWA - Integrations -
+Import and export - Developer API
+
+6. FEATURES TO AVOID INITIALLY
+
+-   Mandatory account registration
+-   Mandatory cloud synchronization
+-   AI-generated summaries for every article
+-   Social networking features
+-   Excessive gamification
+-   Too many recommendation algorithms
+-   Complicated microservices architecture
+
+7. PROPOSED PRODUCT IDENTITY
+
+Nexora is an open, intelligent news discovery and reading platform.
+
+It should be: - Open and source-transparent - Fast and lightweight -
+Privacy-respecting - Personalized but user-controlled - AI-optional -
+Powered by RSNews
+
+SIGNATURE PRODUCT DIFFERENCE
+
+Make story-centric news discovery Nexora’s defining feature.
+
+Most conventional news readers organize content around individual
+articles. Nexora should organize content around events and stories,
+allowing readers to follow how a story develops across multiple
+publishers.
+
+This should be the defining product difference, rather than simply
+adding more features.
+
+NOTE
+
+This document contains product recommendations, not a verified audit of
+the current Nexora repository. The feature list should be compared with
+the existing implementation before being turned into development tasks.

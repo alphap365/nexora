@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,8 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -490,6 +493,7 @@ fun SectionHead(title: String, meta: String?) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FeedList(
     state: FeedUiState,
@@ -501,17 +505,21 @@ fun FeedList(
     ) {
         state.leadArticle?.let { lead ->
             item(key = "hero") {
-                HeroCard(
-                    lead,
-                    isBookmarked = lead.id in state.bookmarkedIds,
-                    onToggleBookmark = { onToggleBookmark(lead) },
-                ) { onOpenArticle(lead.id) }
-                Spacer(Modifier.height(30.dp))
-                SectionHead(
-                    title = TOPIC_TITLES[state.selectedCategory] ?: "Latest",
-                    meta = "${state.total} ${if (state.total == 1) "story" else "stories"}",
-                )
-                Spacer(Modifier.height(18.dp))
+                Box(Modifier.animateItem()) {
+                    Column {
+                        HeroCard(
+                            lead,
+                            isBookmarked = lead.id in state.bookmarkedIds,
+                            onToggleBookmark = { onToggleBookmark(lead) },
+                        ) { onOpenArticle(lead.id) }
+                        Spacer(Modifier.height(30.dp))
+                        SectionHead(
+                            title = TOPIC_TITLES[state.selectedCategory] ?: "Latest",
+                            meta = "${state.total} ${if (state.total == 1) "story" else "stories"}",
+                        )
+                        Spacer(Modifier.height(18.dp))
+                    }
+                }
             }
         }
         if (state.leadArticle == null) {
@@ -530,12 +538,31 @@ fun FeedList(
             items = state.remaining,
             key = { it.id },
         ) { article ->
-            StoryRow(
-                article,
-                isBookmarked = article.id in state.bookmarkedIds,
-                onToggleBookmark = { onToggleBookmark(article) },
-            ) { onOpenArticle(article.id) }
+            Box(Modifier.animateItem()) {
+                StoryRow(
+                    article,
+                    isBookmarked = article.id in state.bookmarkedIds,
+                    onToggleBookmark = { onToggleBookmark(article) },
+                ) { onOpenArticle(article.id) }
+            }
         }
+    }
+}
+
+/** Small rounded category/source badge shared by feed + article screens. */
+@Composable
+fun CategoryPill(text: String, filled: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (filled) Accent else Accent.copy(alpha = 0.12f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (filled) PaperWhite else Accent,
+        )
     }
 }
 
@@ -546,58 +573,73 @@ fun HeroCard(
     onToggleBookmark: () -> Unit = {},
     onClick: () -> Unit,
 ) {
-    Column(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = PaperWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
-        ArticleMedia(article, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "LEAD STORY",
-                style = MaterialTheme.typography.labelSmall,
-                color = Accent,
+        Column {
+            ArticleMedia(
+                article,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 6f),
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (article.source.isNotBlank())
-                    article.source.uppercase()
-                else
-                    "NEWS",
-                style = MaterialTheme.typography.labelSmall,
-                color = Muted,
-            )
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onToggleBookmark, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                    contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                    tint = if (isBookmarked) Accent else Muted,
-                    modifier = Modifier.size(20.dp),
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CategoryPill("Lead story", filled = true)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (article.source.isNotBlank())
+                            article.source.uppercase()
+                        else
+                            "NEWS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
+                            tint = if (isBookmarked) Accent else Muted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.headlineMedium,
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = article.summary,
+                    style = MaterialTheme.typography.bodyLarge.copy(color = InkSoft),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Read the story  →",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                        ),
+                        color = Accent,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "${TimeFormat.ago(article.publishedAt)} · ${article.readMinutes} min read",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = article.title,
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = article.summary,
-            style = MaterialTheme.typography.bodyLarge.copy(color = InkSoft),
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Read the story  →",
-            style = MaterialTheme.typography.labelSmall.copy(
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-            ),
-            color = Ink,
-        )
     }
 }
 
@@ -608,23 +650,24 @@ fun StoryRow(
     onToggleBookmark: () -> Unit = {},
     onClick: () -> Unit,
 ) {
-    Column(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 16.dp),
+            .padding(bottom = 12.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = PaperWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = article.categoryLabel.ifBlank { "News" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Accent,
-                    )
+                    CategoryPill(article.categoryLabel.ifBlank { "News" })
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = article.source.ifBlank { "NEWS" }.uppercase(),
