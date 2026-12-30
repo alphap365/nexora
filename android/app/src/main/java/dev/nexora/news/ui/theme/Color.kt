@@ -5,8 +5,8 @@ import androidx.compose.ui.graphics.Color
 // Modern neutral palette, mirrored in the desktop app's egui visuals:
 // near-white background, slate ink, hairline borders, one red accent
 // used sparingly (pills, active states, links).
-val Paper = Color(0xFFFAFAF9)
-val PaperDeep = Color(0xFFF0EFEC)
+val Paper = Color(0xFFF6F7F9)
+val PaperDeep = Color(0xFFEBEDF1)
 val PaperWhite = Color(0xFFFFFFFF)
 
 val Ink = Color(0xFF111827)

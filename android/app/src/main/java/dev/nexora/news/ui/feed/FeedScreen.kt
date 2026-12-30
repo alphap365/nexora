@@ -1,5 +1,14 @@
 package dev.nexora.news.ui.feed
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -117,41 +126,39 @@ fun FeedScreen(onOpenArticle: (String) -> Unit, viewModel: FeedViewModel = viewM
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Paper)
-            .systemBarsPadding(),
-    ) {
+    val saved = state.selectedCategory == SAVED_CATEGORY
+    var searchFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    fun open(topic: String) {
+        focus.clearFocus()
+        if (state.query.isNotEmpty()) viewModel.clearQuery()
+        viewModel.selectCategory(topic)
+    }
+    BackHandler(enabled = saved) { open("top") }
+
+    Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding()) {
         Masthead(
-            searchOpen = searchOpen,
-            onSearchToggle = { searchOpen = !searchOpen },
-            onRefresh = { viewModel.refresh() },
-            onAccountClick = { showAccount = true },
-            signedIn = account.username != null,
-            dateline = remember { android.text.format.DateFormat.format("EEEE, MMMM d", java.util.Calendar.getInstance()).toString() },
+            title = if (saved) "Saved" else "Nexora",
+            subtitle = if (saved) "${state.bookmarkCount} on your reading list"
+            else remember { android.text.format.DateFormat.format("EEEE, MMMM d", java.util.Calendar.getInstance()).toString() },
         )
-        if (searchOpen) {
-            SearchField(
-                value = state.query,
-                onValueChange = { viewModel.onQueryChange(it) },
-                onClear = { searchOpen = false; viewModel.clearQuery() },
-            )
-        }
-        if (searchOpen && state.query.isBlank() && state.recentSearches.isNotEmpty()) {
+        SearchField(
+            value = state.query,
+            onValueChange = { viewModel.onQueryChange(it) },
+            onClear = { viewModel.clearQuery(); focus.clearFocus() },
+            onFocus = { searchFocused = it },
+        )
+        if (searchFocused && state.query.isBlank() && state.recentSearches.isNotEmpty()) {
             RecentSearchRow(
                 recent = state.recentSearches,
                 onPick = { viewModel.onQueryChange(it) },
                 onClear = { viewModel.clearRecentSearches() },
             )
         }
-        Spacer(Modifier.height(14.dp))
-        TopicRow(
-            categories = state.categories + Category(SAVED_CATEGORY, "Saved", state.bookmarkCount),
-            selected = state.selectedCategory,
-            onSelect = { viewModel.selectCategory(it) },
-        )
-        HorizontalDivider(color = Line)
+        if (!saved) {
+            Spacer(Modifier.height(12.dp))
+            TopicRow(state.categories, state.selectedCategory) { open(it) }
+        }
         PullToRefreshBox(
             isRefreshing = state.loading,
             onRefresh = { viewModel.refresh() },
@@ -175,6 +182,19 @@ fun FeedScreen(onOpenArticle: (String) -> Unit, viewModel: FeedViewModel = viewM
                 )
             }
             }
+        }
+        HorizontalDivider(color = Line)
+        NavigationBar(containerColor = PaperWhite, windowInsets = WindowInsets(0)) {
+            val colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = Accent, selectedTextColor = Accent,
+                indicatorColor = AccentTint, unselectedIconColor = Muted, unselectedTextColor = Muted,
+            )
+            NavigationBarItem(!saved, { open("top") }, { Icon(Icons.Filled.Home, null) },
+                label = { Text("Home") }, colors = colors)
+            NavigationBarItem(saved, { open(SAVED_CATEGORY) }, { Icon(Icons.Filled.Bookmark, null) },
+                label = { Text("Saved") }, colors = colors)
+            NavigationBarItem(false, { showAccount = true }, { Icon(Icons.Filled.Person, null) },
+                label = { Text(if (account.username != null) "Account" else "Sign in") }, colors = colors)
         }
     }
 }
@@ -256,102 +276,15 @@ fun AccountDialog(
 }
 
 @Composable
-fun Masthead(
-    searchOpen: Boolean,
-    onSearchToggle: () -> Unit,
-    onRefresh: () -> Unit,
-    onAccountClick: () -> Unit,
-    signedIn: Boolean,
-    dateline: String,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "NEXORA",
-            style = MaterialTheme.typography.displaySmall,
-            color = Ink,
-        )
-        Text(
-            text = ".",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 22.sp),
-            color = Accent,
-        )
-        Spacer(Modifier.weight(1f))
-        FilledIconButton(
-            onClick = onAccountClick,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = PaperDeep,
-                contentColor = if (signedIn) Accent else Ink,
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.AccountCircle,
-                contentDescription = "Account",
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        FilledIconButton(
-            onClick = onSearchToggle,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = PaperDeep,
-                contentColor = if (searchOpen) Ink else InkSoft,
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = "Search",
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        FilledIconButton(
-            onClick = onRefresh,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = PaperDeep,
-                contentColor = InkSoft,
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = "Refresh",
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = dateline.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = Muted,
-        )
-        Spacer(Modifier.weight(1f))
-        if (searchOpen) {
-            IconButton(onClick = onSearchToggle) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = "Close search",
-                    tint = Muted,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+fun Masthead(title: String, subtitle: String) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.displayLarge, color = Ink)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
     }
 }
 
 @Composable
-fun SearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> Unit) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+fun SearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> Unit, onFocus: (Boolean) -> Unit) {
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -360,16 +293,16 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> U
         cursorBrush = SolidColor(Accent),
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .focusRequester(focusRequester),
+            .padding(horizontal = 20.dp)
+            .height(52.dp)
+            .onFocusChanged { onFocus(it.isFocused) },
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(PaperDeep)
-                    .border(1.dp, Line, RoundedCornerShape(999.dp))
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -419,7 +352,7 @@ fun RecentSearchRow(recent: List<String>, onPick: (String) -> Unit, onClear: () 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "RECENT",
+            text = "Recent",
             style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
@@ -461,58 +394,29 @@ fun RecentSearchRow(recent: List<String>, onPick: (String) -> Unit, onClear: () 
 fun TopicRow(categories: List<Category>, selected: String, onSelect: (String) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(categories, key = { it.id }) { category ->
+        items(categories.filter { it.id != SAVED_CATEGORY }, key = { it.id }) { category ->
             val active = category.id == selected
-            Row(
+            Text(
+                text = category.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (active) PaperWhite else InkSoft,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (active) Ink else Color.Transparent,
-                    )
-                    .then(
-                        if (active) Modifier
-                        else Modifier
-                            .height(34.dp)
-                            .border(1.dp, Line, RoundedCornerShape(999.dp)),
-                    )
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (active) Ink else PaperWhite)
                     .clickable { onSelect(category.id) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = category.label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (active) Paper else Muted,
-                )
-            }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            )
         }
     }
 }
 
 @Composable
 fun SectionHead(title: String, meta: String?) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Spacer(Modifier.width(12.dp))
-        HorizontalDivider(
-            modifier = Modifier.weight(1f),
-            color = Line,
-        )
-        if (meta != null) {
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = meta.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = Muted,
-            )
-        }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        if (meta != null) Text(meta, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
 }
 
@@ -524,7 +428,7 @@ fun FeedList(
     onToggleBookmark: (Article) -> Unit,
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
     ) {
         state.leadArticle?.let { lead ->
             item(key = "hero") {
@@ -535,7 +439,7 @@ fun FeedList(
                             isBookmarked = lead.id in state.bookmarkedIds,
                             onToggleBookmark = { onToggleBookmark(lead) },
                         ) { onOpenArticle(lead.id) }
-                        Spacer(Modifier.height(30.dp))
+                        Spacer(Modifier.height(24.dp))
                         SectionHead(
                             title = TOPIC_TITLES[state.selectedCategory] ?: "Latest",
                             meta = "${state.total} ${if (state.total == 1) "story" else "stories"}",
@@ -582,7 +486,7 @@ fun CategoryPill(text: String, filled: Boolean = false) {
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
-            text = text.uppercase(),
+            text = text,
             style = MaterialTheme.typography.labelSmall,
             color = if (filled) PaperWhite else Accent,
         )
@@ -596,73 +500,32 @@ fun HeroCard(
     onToggleBookmark: () -> Unit = {},
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = PaperWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, Line),
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(4f / 3.4f)
+            .clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick),
     ) {
-        Column {
-            ArticleMedia(
-                article,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 7f),
+        ArticleMedia(article, Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.2f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f)),
+            ),
+        )
+        BookmarkButton(
+            isBookmarked, onToggleBookmark,
+            Modifier.align(Alignment.TopEnd).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(PaperWhite),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+            CategoryPill(article.categoryLabel.ifBlank { "News" }, filled = true)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                article.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = PaperWhite,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(Modifier.padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryPill("Lead story")
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (article.source.isNotBlank())
-                            article.source.uppercase()
-                        else
-                            "NEWS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                            contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                            tint = if (isBookmarked) Accent else Muted,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = article.summary,
-                    style = MaterialTheme.typography.bodyLarge.copy(color = InkSoft),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Read the story  →",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                        ),
-                        color = Accent,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "${TimeFormat.ago(article.publishedAt)} · ${article.readMinutes} min read",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
-                }
-            }
+            Spacer(Modifier.height(8.dp))
+            Text(byline(article), style = MaterialTheme.typography.bodySmall, color = PaperWhite.copy(alpha = 0.85f))
         }
     }
 }
@@ -674,63 +537,48 @@ fun StoryRow(
     onToggleBookmark: () -> Unit = {},
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = PaperWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, Line),
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            .clip(RoundedCornerShape(20.dp)).background(PaperWhite)
+            .clickable(onClick = onClick).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryPill(article.categoryLabel.ifBlank { "News" })
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = article.source.ifBlank { "NEWS" }.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
+        ArticleMedia(article, Modifier.size(100.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                article.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "${article.source.ifBlank { "NEWS" }} · ${TimeFormat.ago(article.publishedAt)} · ${article.readMinutes} min read",
-                    style = MaterialTheme.typography.labelSmall,
+                    byline(article),
+                    style = MaterialTheme.typography.bodySmall,
                     color = Muted,
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                ArticleMedia(
-                    article,
-                    modifier = Modifier
-                        .width(104.dp)
-                        .aspectRatio(1.15f),
-                )
-                IconButton(onClick = onToggleBookmark, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                        contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark",
-                        tint = if (isBookmarked) Accent else Muted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                BookmarkButton(isBookmarked, onToggleBookmark)
             }
         }
+    }
+}
+
+private fun byline(a: Article) =
+    listOf(a.source, TimeFormat.ago(a.publishedAt), "${a.readMinutes} min read")
+        .filter { it.isNotBlank() }.joinToString(" · ")
+
+@Composable
+private fun BookmarkButton(saved: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier.size(40.dp)) {
+        Icon(
+            imageVector = if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+            contentDescription = if (saved) "Remove bookmark" else "Bookmark",
+            tint = if (saved) Accent else Muted,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
