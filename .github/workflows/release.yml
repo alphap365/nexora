@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: android
+        working-directory: apps/android
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,9 +75,9 @@ jobs:
             export "RANLIB_${us}=$BIN/llvm-ranlib"
             export "CFLAGS_${us}=--target=${clang_prefix}"
             export "CXXFLAGS_${us}=--target=${clang_prefix}"
-            cargo build --release --manifest-path core/Cargo.toml --target "$triple" --features jni
-            mkdir -p "android/app/src/main/jniLibs/$abi"
-            cp "core/target/$triple/release/libnexora_core.so" "android/app/src/main/jniLibs/$abi/"
+            cargo build --release --manifest-path crates/nexora-core/Cargo.toml --target "$triple"
+            mkdir -p "apps/android/app/src/main/jniLibs/$abi"
+            cp "target/$triple/release/libnexora_core.so" "apps/android/app/src/main/jniLibs/$abi/"
           }
           build_abi aarch64-linux-android arm64-v8a aarch64-linux-android26
           build_abi x86_64-linux-android x86_64 x86_64-linux-android26
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: nexora-app-${{ inputs.tag || github.ref_name }}.apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
   backend:
@@ -97,7 +97,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: backend
+        working-directory: apps/backend
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,7 +112,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: nexora-backend-${{ inputs.tag || github.ref_name }}-linux-x86_64
-          path: backend/target/release/nexora-backend
+          path: target/release/nexora-backend
           if-no-files-found: error
 
   release:

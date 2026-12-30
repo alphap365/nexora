@@ -1,0 +1,13 @@
+# Nexora Rust workspace: the shared engine crate plus the two Rust apps
+# that embed it. The Android app (Gradle, under apps/android) and the
+# rsnews submodule (third_party/) are not workspace members.
+[workspace]
+resolver = "2"
+members = [
+    "crates/nexora-core",
+    "apps/backend",
+    "apps/desktop",
+]
+
+[profile.release]
+lto = true

@@ -2,17 +2,17 @@
 
 A small editorial news app: one Rust news engine, two clients.
 
-- **nexora-core** (`core/`) — the shared engine. Built on
+- **nexora-core** (`crates/nexora-core/`) - the shared engine. Built on
   [rsnews](https://github.com/alphap365/rsnews) (included as the
   `third_party/rsnews/` git submodule), it fetches and parses the curated RSS feeds, dedupes
   stories, caches them in memory with an offline seed fallback, and
   serves every client the same JSON shape.
-- **backend** (`backend/`) — a Rust HTTP server exposing that engine as a
+- **backend** (`apps/backend/`) - a Rust HTTP server exposing that engine as a
   JSON API and serving the bundled web reader.
-- **android** (`android/`) — a Jetpack Compose app that embeds the same
-  engine via JNI (`libnexora_core.so`). It needs no server and no
+- **android** (`apps/android/`) - a Jetpack Compose app that embeds the same
+  engine via UniFFI (`libnexora_core.so`). It needs no server and no
   endpoint: it fetches feeds on-device.
-- **desktop** (`desktop/`) — a Rust/egui app (Windows first; Linux from
+- **desktop** (`apps/desktop/`) - a Rust/egui app (Windows first; Linux from
   the same crate next) embedding the same engine directly, with the
   same feature set as Android.
 
@@ -22,14 +22,14 @@ A small editorial news app: one Rust news engine, two clients.
                     └────────────┬───────────────┘
                     ┌────────────┴───────────────┐
                     ▼                            ▼
-        backend (HTTP + web reader)     android app (JNI, embedded)
+        backend (HTTP + web reader)     android app (UniFFI, embedded)
 ```
 
 ## Features
 
 **Engine (nexora-core, on rsnews)**
 
-- Embedded in the Android app via JNI — no server or endpoint needed;
+- Embedded in the Android app via UniFFI — no server or endpoint needed;
   the same engine backs the HTTP backend and web reader.
 - Live aggregation from 10 curated RSS feeds with rsnews dedupe,
   in-memory cache with 5-minute refresh, and an offline seed fallback.
@@ -48,7 +48,7 @@ A small editorial news app: one Rust news engine, two clients.
   collected under a **Saved** topic that also works offline.
 - Pull-to-refresh, share sheet, and skeleton / offline / error states.
 
-**Desktop app (`desktop/`)**
+**Desktop app (`apps/desktop/`)**
 
 - Windows-first egui client on the embedded engine: topics, search with
   recent searches, lead-story feed, full-text article view, bookmarks —
@@ -66,7 +66,7 @@ A small editorial news app: one Rust news engine, two clients.
   OS toast on desktop, WorkManager periodic check (15 min) with a
   system notification on Android.
 
-**Web reader (`backend/`)**
+**Web reader (`apps/backend/`)**
 
 - The same feed, search and article views in the browser over the JSON
   API, including extracted full text when available.
@@ -91,11 +91,15 @@ same product on every platform:
 
 ```text
 nexora/
-├── core/                     shared Rust engine (+ JNI bridge, .so build script)
-├── backend/                  HTTP API + web reader + accounts/sync (wraps core)
-├── android/                  Kotlin/Jetpack Compose app (embeds core via JNI)
-├── desktop/                  Rust/egui desktop app (embeds core directly)
+├── Cargo.toml                Rust workspace (core + backend + desktop)
+├── apps/
+│   ├── android/              Kotlin/Jetpack Compose app (embeds core via UniFFI)
+│   ├── desktop/              Rust/egui desktop app (embeds core directly)
+│   └── backend/              HTTP API + web reader + accounts/sync (wraps core)
+├── crates/
+│   └── nexora-core/          shared Rust engine (+ UniFFI surface, .so build script)
 ├── third_party/rsnews/       git submodule: the rsnews toolkit
+├── docs/                     product roadmap
 ├── .github/workflows/        CI + Release (see "Release / build strategy")
 └── README.md
 ```
@@ -109,14 +113,14 @@ nexora/
   **NDK r28c** — install with your SDK manager of choice, e.g.
   `android sdk install "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"`
   (Android CLI / `sdkmanager`). Gradle itself comes from the wrapper in
-  `android/` — nothing else to install.
+  `apps/android/` - nothing else to install.
 - Clone with submodules: `git clone --recurse-submodules <this-repo-url>`
   (or run `git submodule update --init` in an existing clone). The
   backend and the native Android build both fail without `third_party/rsnews/`.
 
 ## Quick start — web reader
 
-From `backend/`:
+From `apps/backend/`:
 
 ```bash
 cargo run --release
@@ -134,8 +138,8 @@ configure. The native libraries are build artifacts (gitignored), so
 build them once before Gradle:
 
 ```powershell
-pwsh -File core/build-android.ps1   # Windows; equivalent cargo steps are in .github/workflows/ci.yml
-cd android
+pwsh -File crates/nexora-core/build-android.ps1   # Windows; equivalent cargo steps are in .github/workflows/ci.yml
+cd apps/android
 ./gradlew assembleDebug             # (gradlew.bat on Windows)
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -160,7 +164,7 @@ Two repositories, two release cadences, one pin between them:
    ```
 
    The Cargo path dependency (`rsnews = { path = "../third_party/rsnews" }` in
-   `core/Cargo.toml`) does not change — only the gitlink moves.
+   `crates/nexora-core/Cargo.toml`) does not change - only the gitlink moves.
 3. **CI** (`.github/workflows/ci.yml`, on pushes to `main` and pull
    requests) checks out submodules, tests and builds the backend, builds
    the native Android libraries and the debug APK.

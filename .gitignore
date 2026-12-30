@@ -2,7 +2,7 @@
 target/
 
 # Backend local data (accounts, sessions, sync state)
-backend/data/
+apps/backend/data/
 
 # Android
 .gradle/

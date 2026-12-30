@@ -1,0 +1,27 @@
+[package]
+name = "nexora-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nexora news engine — shared by the backend server, desktop app, and Android app (via UniFFI)"
+license = "MIT OR Apache-2.0"
+
+[lib]
+# rlib: consumed by the backend/desktop Rust apps. cdylib:
+# libnexora_core.so loaded by the Android app (UniFFI/JNA).
+crate-type = ["cdylib", "rlib"]
+
+# Generator binary version-locked to the runtime crate below, so the
+# generated Kotlin bindings and the compiled .so always agree.
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+# rsnews is a git submodule of the nexora repo, nested under
+# third_party/ so the top level stays clean (see ../../third_party/rsnews).
+rsnews = { path = "../../third_party/rsnews" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+uniffi = { version = "0.33", features = ["cli"] }
