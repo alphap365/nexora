@@ -14,12 +14,13 @@ use crate::net;
 use crate::persist::config_dir;
 
 // Shared design tokens (mirror android/.../ui/theme/Color.kt).
-const PAPER: egui::Color32 = egui::Color32::from_rgb(247, 244, 238);
+const PAPER: egui::Color32 = egui::Color32::from_rgb(250, 250, 249);
+const PAPER_DEEP: egui::Color32 = egui::Color32::from_rgb(240, 239, 236);
 const PAPER_WHITE: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
-const INK: egui::Color32 = egui::Color32::from_rgb(20, 17, 14);
-const INK_SOFT: egui::Color32 = egui::Color32::from_rgb(42, 37, 33);
-const MUTED: egui::Color32 = egui::Color32::from_rgb(107, 98, 87);
-const LINE: egui::Color32 = egui::Color32::from_rgb(217, 210, 198);
+const INK: egui::Color32 = egui::Color32::from_rgb(17, 24, 39);
+const INK_SOFT: egui::Color32 = egui::Color32::from_rgb(55, 65, 81);
+const MUTED: egui::Color32 = egui::Color32::from_rgb(107, 114, 128);
+const LINE: egui::Color32 = egui::Color32::from_rgb(229, 231, 235);
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(199, 66, 43);
 
 const TOPIC_TITLES: &[(&str, &str)] = &[
@@ -57,9 +58,9 @@ fn card_frame() -> egui::Frame {
         .inner_margin(egui::Margin::same(14.0))
         .shadow(egui::Shadow {
             offset: egui::vec2(0.0, 2.0),
-            blur: 10.0,
+            blur: 16.0,
             spread: 0.0,
-            color: egui::Color32::from_rgba_unmultiplied(20, 16, 12, 30),
+            color: egui::Color32::from_rgba_unmultiplied(17, 24, 39, 22),
         })
 }
 
@@ -89,8 +90,9 @@ fn hue_color(id: &str) -> egui::Color32 {
     for c in id.chars() {
         hash = (hash * 31 + c as i64) % 360;
     }
-    // HSV (s=0.42, v=0.88) -> RGB, mirroring Android's Color.hsl hues.
-    let (s, v) = (0.42f32, 0.88f32);
+    // HSV (s=0.18, v=0.93) -> RGB: calm near-white tint wash, mirroring
+    // Android's softened ArticleMedia placeholders (no saturated blocks).
+    let (s, v) = (0.18f32, 0.93f32);
     let c = v * s;
     let x = c * (1.0 - ((hash as f32) / 60.0 % 2.0 - 1.0).abs());
     let m = v - c;
@@ -156,7 +158,7 @@ impl App {
                     egui::Align2::CENTER_CENTER,
                     initial,
                     egui::FontId::proportional(30.0),
-                    egui::Color32::WHITE.gamma_multiply(0.85),
+                    INK.gamma_multiply(0.45),
                 );
             }
         }
@@ -166,6 +168,11 @@ impl App {
         egui::SidePanel::left("sidebar")
             .default_width(224.0)
             .resizable(false)
+            .frame(
+                egui::Frame::none()
+                    .fill(PAPER)
+                    .inner_margin(egui::Margin::same(16.0)),
+            )
             .show(ctx, |ui| {
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
@@ -179,13 +186,14 @@ impl App {
                 for cat in self.store.categories() {
                     let selected = self.category == cat.id;
                     let label = format!("{}  ({})", cat.label, cat.count);
-                    if ui.add(egui::Button::new(label).selected(selected).min_size(egui::vec2(190.0, 30.0))).clicked() {
+                    if ui.selectable_label(selected, label).clicked() {
                         self.category = cat.id.clone();
                         self.selected = None;
                     }
+                    ui.add_space(2.0);
                 }
                 let saved_label = format!("Saved  ({})", self.bookmarks.len());
-                if ui.add(egui::Button::new(saved_label).selected(self.category == "saved").min_size(egui::vec2(190.0, 30.0))).clicked() {
+                if ui.selectable_label(self.category == "saved", saved_label).clicked() {
                     self.category = "saved".to_string();
                     self.selected = None;
                 }
@@ -230,7 +238,7 @@ impl App {
                 if let Some(lead) = articles.first().cloned() {
                     rest_start = 1;
                     card_frame().show(ui, |ui| {
-                        self.article_image(ui, &lead, egui::vec2(860.0, 280.0));
+                        self.article_image(ui, &lead, egui::vec2(860.0, 220.0));
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new("LEAD STORY").color(ACCENT).size(11.0).strong());
@@ -316,7 +324,7 @@ impl App {
             }
             ui.add_space(8.0);
             if article.image.as_deref().is_some_and(|u| !u.is_empty()) {
-                self.article_image(ui, &article, egui::vec2(860.0, 320.0));
+                self.article_image(ui, &article, egui::vec2(860.0, 300.0));
                 ui.add_space(14.0);
             }
             ui.label(
@@ -422,18 +430,30 @@ impl eframe::App for App {
 
         egui::TopBottomPanel::top("top").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                let resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.search_text)
-                        .hint_text("Search headlines, summaries, sources")
-                        .desired_width(360.0),
-                );
-                if resp.changed() {
-                    self.query = self.search_text.clone();
-                    self.selected = None;
-                }
-                if resp.lost_focus() {
-                    let q = self.query.clone();
-                    self.remember_search(&q);
+                let mut search_resp: Option<egui::Response> = None;
+                egui::Frame::none()
+                    .fill(PAPER_DEEP)
+                    .rounding(egui::Rounding::same(24.0))
+                    .inner_margin(egui::Margin::same(8.0))
+                    .show(ui, |ui| {
+                        search_resp = Some(
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.search_text)
+                                    .hint_text("Search headlines, summaries, sources")
+                                    .desired_width(360.0)
+                                    .frame(false),
+                            ),
+                        );
+                    });
+                if let Some(resp) = search_resp {
+                    if resp.changed() {
+                        self.query = self.search_text.clone();
+                        self.selected = None;
+                    }
+                    if resp.lost_focus() {
+                        let q = self.query.clone();
+                        self.remember_search(&q);
+                    }
                 }
                 if ui.button("Refresh").clicked() {
                     let store = self.store.clone();

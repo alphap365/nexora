@@ -191,7 +191,7 @@ private fun ArticleBody(article: Article) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CategoryPill(article.categoryLabel.ifBlank { "News" }, filled = true)
+            CategoryPill(article.categoryLabel.ifBlank { "News" })
             Spacer(Modifier.width(8.dp))
             Text(
                 text = article.source.ifBlank { "NEWS" },

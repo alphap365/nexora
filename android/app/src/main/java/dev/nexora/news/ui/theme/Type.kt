@@ -6,47 +6,51 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Serif for reading, sans for chrome — the same pairing as the web reader. */
+/**
+ * Modern sans-first type scale, mirrored on desktop: tight bold display
+ * headlines, clean reading body. Serif survives only for the article
+ * drop-cap.
+ */
 val NexoraTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 32.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.8).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 21.sp,
         lineHeight = 24.sp,
-        letterSpacing = 3.2.sp,
+        letterSpacing = 2.5.sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
         lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.5).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
-        lineHeight = 25.sp,
-        letterSpacing = (-0.2).sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.3).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.1).sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.2).sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontSize = 17.sp,
-        lineHeight = 30.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 16.sp,
+        lineHeight = 26.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -60,16 +64,16 @@ val NexoraTypography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 15.sp,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 0.8.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 10.sp,
         lineHeight = 14.sp,
-        letterSpacing = 1.3.sp,
+        letterSpacing = 1.1.sp,
     ),
 )

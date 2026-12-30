@@ -33,6 +33,9 @@ TODO.md
 
 *.local.json
 
+# Archives / distributable bundles
+*.zip
+
 # OS junk
 .DS_Store
 Thumbs.db

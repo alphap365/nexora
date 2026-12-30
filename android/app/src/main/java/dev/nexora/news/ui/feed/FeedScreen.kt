@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,8 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,11 +78,13 @@ import coil.compose.AsyncImage
 import dev.nexora.news.data.model.Article
 import dev.nexora.news.data.model.Category
 import dev.nexora.news.ui.theme.Accent
+import dev.nexora.news.ui.theme.AccentTint
 import dev.nexora.news.ui.theme.Ink
 import dev.nexora.news.ui.theme.InkSoft
 import dev.nexora.news.ui.theme.Line
 import dev.nexora.news.ui.theme.Muted
 import dev.nexora.news.ui.theme.Paper
+import dev.nexora.news.ui.theme.PaperDeep
 import dev.nexora.news.ui.theme.PaperWhite
 import dev.nexora.news.ui.theme.NexoraTypography
 import dev.nexora.news.util.TimeFormat
@@ -276,27 +281,44 @@ fun Masthead(
             color = Accent,
         )
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onAccountClick) {
+        FilledIconButton(
+            onClick = onAccountClick,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = PaperDeep,
+                contentColor = if (signedIn) Accent else Ink,
+            ),
+        ) {
             Icon(
                 imageVector = Icons.Filled.AccountCircle,
                 contentDescription = "Account",
-                tint = if (signedIn) Accent else Muted,
                 modifier = Modifier.size(20.dp),
             )
         }
-        IconButton(onClick = onSearchToggle) {
+        Spacer(Modifier.width(8.dp))
+        FilledIconButton(
+            onClick = onSearchToggle,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = PaperDeep,
+                contentColor = if (searchOpen) Ink else InkSoft,
+            ),
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = "Search",
-                tint = if (searchOpen) Ink else Muted,
                 modifier = Modifier.size(20.dp),
             )
         }
-        IconButton(onClick = onRefresh) {
+        Spacer(Modifier.width(8.dp))
+        FilledIconButton(
+            onClick = onRefresh,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = PaperDeep,
+                contentColor = InkSoft,
+            ),
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Refresh,
                 contentDescription = "Refresh",
-                tint = Muted,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -344,10 +366,11 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> U
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PaperWhite)
-                    .then(if (value.isEmpty()) Modifier.padding(start = 14.dp) else Modifier.padding(start = 14.dp)),
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(PaperDeep)
+                    .border(1.dp, Line, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -555,7 +578,7 @@ fun CategoryPill(text: String, filled: Boolean = false) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (filled) Accent else Accent.copy(alpha = 0.12f))
+            .background(if (filled) Accent else AccentTint)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
@@ -579,18 +602,19 @@ fun HeroCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = PaperWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Line),
     ) {
         Column {
             ArticleMedia(
                 article,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 6f),
+                    .aspectRatio(16f / 7f),
             )
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryPill("Lead story", filled = true)
+                    CategoryPill("Lead story")
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (article.source.isNotBlank())
@@ -657,7 +681,8 @@ fun StoryRow(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = PaperWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Line),
     ) {
         Row(
             modifier = Modifier
@@ -712,12 +737,15 @@ fun StoryRow(
 @Composable
 fun ArticleMedia(article: Article, modifier: Modifier = Modifier) {
     val hue = remember(article.id) { hueOf(article.id) }
-    val start = remember(hue) { Color.hsl(hue, 0.42f, 0.88f) }
-    val end = remember(hue) { Color.hsl((hue + 38f) % 360f, 0.34f, 0.70f) }
+    // Calm desaturated placeholders (no garish blocks): near-white tint
+    // wash + the source initial while the real image loads / if none.
+    val start = remember(hue) { Color.hsl(hue, 0.22f, 0.93f) }
+    val end = remember(hue) { Color.hsl((hue + 36f) % 360f, 0.18f, 0.85f) }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(start, end))),
+        contentAlignment = Alignment.Center,
     ) {
         val image = article.image
         if (!image.isNullOrBlank()) {
@@ -726,6 +754,12 @@ fun ArticleMedia(article: Article, modifier: Modifier = Modifier) {
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = article.source.ifBlank { "N" }.first().uppercase(),
+                style = MaterialTheme.typography.titleLarge,
+                color = Ink.copy(alpha = 0.35f),
             )
         }
     }
